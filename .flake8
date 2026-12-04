@@ -1,0 +1,4 @@
+[flake8]
+max-line-length = 120
+# E203 : espace avant « : » dans les tranches, que black produit et que flake8 refuse
+extend-ignore = E203

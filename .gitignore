@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.joblib
+.ipynb_checkpoints/
+.pytest_cache/
+predictions.csv
+.env
+# données brutes UCI (19 Mo) : téléchargées par le pipeline (telecharger_donnees)
+data/diabetic_data.csv
