@@ -1,4 +1,3 @@
-import os
 import argparse
 
 from model_pipeline import evaluate_model, load_model, prepare_data, save_model, telecharger_donnees, train_model
