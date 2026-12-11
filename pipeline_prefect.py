@@ -195,6 +195,19 @@ def flow_clean():
     nettoyer()
 
 
+@task
+def demarrer_api():
+    subprocess.run(
+        [sys.executable, "-m", "uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"],
+        check=True,
+    )
+
+
+@flow(name="api", log_prints=True)
+def flow_api():
+    demarrer_api()
+
+
 FLOWS = {
     "all": flow_all,
     "train": flow_train,
@@ -204,6 +217,7 @@ FLOWS = {
     "code": flow_code,
     "install": flow_install,
     "clean": flow_clean,
+    "api": flow_api,
 }
 
 if __name__ == "__main__":
