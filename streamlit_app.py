@@ -150,7 +150,8 @@ if submitted:
             st.error("Données refusées par l'API (422).")
             st.json(resp.json())
         else:
-            st.error(f"Erreur interne de l'API ({resp.status_code}). " "Vérifiez les colonnes envoyées.")
+            msg = f"Erreur interne de l'API ({resp.status_code})."
+            st.error(msg + " Vérifiez les colonnes envoyées.")
     except requests.exceptions.ConnectionError:
         st.error("API injoignable. Est-elle démarrée sur le port 8000 ?")
     except requests.exceptions.Timeout:
