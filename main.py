@@ -19,7 +19,7 @@ def main():
     if args.prepare:
         print(f"Données préparées : train {X_train.shape}, test {X_test.shape}")
     if args.train:
-        save_model(train_model(X_train, y_train), args.model)
+        save_model(train_model(X_train, y_train)[0], args.model)
     if args.evaluate:
         evaluate_model(load_model(args.model), X_test, y_test)
 

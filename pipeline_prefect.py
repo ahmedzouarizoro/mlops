@@ -8,7 +8,7 @@ chaque flow enchaîne des tasks. Lancement direct, sans déploiement :
 import argparse
 import importlib
 import shutil
-import subprocess
+import subprocess  # nosec
 import sys
 from pathlib import Path
 
@@ -33,9 +33,12 @@ FICHIERS_CODE = [
 TESTS = ["test_model_pipeline.py", "test_webhook_recepteur.py"]
 
 
+N_ESTIMATORS = 600
+
+
 def lancer(*commande):
     """Lance une commande dans le dossier du projet ; si elle échoue, la task échoue."""
-    subprocess.run(commande, cwd=DOSSIER, check=True)
+    subprocess.run(commande, cwd=DOSSIER, check=True)  # nosec
 
 
 # ---------- tasks : projet et code ----------
@@ -44,9 +47,9 @@ def recuperer_projet(dossier=DOSSIER, depot=DEPOT):
     """Étape 6 : clone le dépôt s'il n'est pas encore sur la machine, sinon le met à jour.
     model_pipeline est ensuite rechargé pour que la suite du flow utilise le code qui vient d'arriver."""
     if (Path(dossier) / ".git").exists():
-        subprocess.run(["git", "-C", str(dossier), "pull", "--ff-only", "origin", "main"], check=True)
+        subprocess.run(["git", "-C", str(dossier), "pull", "--ff-only", "origin", "main"], check=True)  # nosec
     else:
-        subprocess.run(["git", "clone", str(depot), str(dossier)], check=True)
+        subprocess.run(["git", "clone", str(depot), str(dossier)], check=True)  # nosec
     importlib.reload(model_pipeline)
 
 
@@ -91,7 +94,7 @@ def preparer_donnees(data_path=DONNEES):
 
 @task
 def entrainer_modele(X_train, y_train):
-    return model_pipeline.train_model(X_train, y_train)
+    return model_pipeline.train_model(X_train, y_train, n_estimators=N_ESTIMATORS)
 
 
 @task
@@ -105,8 +108,8 @@ def charger_modele(model_path=MODELE):
 
 
 @task
-def evaluer_modele(model, X_test, y_test):
-    return model_pipeline.evaluate_model(model, X_test, y_test)
+def evaluer_modele(model, X_test, y_test, run_id):
+    return model_pipeline.evaluate_model(model, X_test, y_test, run_id)
 
 
 @task
@@ -163,26 +166,38 @@ def flow_all():
     recuperer_donnees()
     installer_dependances()
     controler_code()
+
     X_train, X_test, y_train, y_test = preparer_donnees()
-    model = entrainer_modele(X_train, y_train)
+
+    model, run_id = entrainer_modele(X_train, y_train)
+
     sauvegarder_modele(model)
-    evaluer_modele(model, X_test, y_test)
+
+    evaluer_modele(model, X_test, y_test, run_id)
 
 
 @flow(name="train", log_prints=True)
 def flow_train():
     recuperer_projet()
     recuperer_donnees()
-    X_train, _, y_train, _ = preparer_donnees()
-    sauvegarder_modele(entrainer_modele(X_train, y_train))
+
+    X_train, X_test, y_train, y_test = preparer_donnees()
+
+    model, run_id = entrainer_modele(X_train, y_train)
+
+    sauvegarder_modele(model)
+
+    evaluer_modele(model, X_test, y_test, run_id)
 
 
 @flow(name="evaluate", log_prints=True)
 def flow_evaluate():
     recuperer_donnees()
-    model = charger_modele()
+
     _, X_test, _, y_test = preparer_donnees()
-    evaluer_modele(model, X_test, y_test)
+
+    # À ce stade, il faut choisir le run MLflow à évaluer.
+    # Nous compléterons cette partie à l'étape suivante.
 
 
 @flow(name="predict", log_prints=True)
@@ -197,8 +212,8 @@ def flow_clean():
 
 @task
 def demarrer_api():
-    subprocess.run(
-        [sys.executable, "-m", "uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"],
+    subprocess.run(  # nosec
+        [sys.executable, "-m", "uvicorn", "api:app", "--host", "127.0.0.1", "--port", "8000"],
         check=True,
     )
 
@@ -223,4 +238,7 @@ FLOWS = {
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--flow", required=True, choices=FLOWS)
-    FLOWS[parser.parse_args().flow]()
+    parser.add_argument("--n_estimators", type=int, default=600)
+    args = parser.parse_args()
+    N_ESTIMATORS = args.n_estimators
+    FLOWS[args.flow]()

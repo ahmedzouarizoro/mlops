@@ -35,7 +35,7 @@ def donnees():
 @pytest.fixture(scope="module")
 def modele(donnees):
     X_train, _, y_train, _ = donnees
-    return mp.train_model(X_train.iloc[:3000], y_train[:3000])  # petit échantillon : quelques secondes
+    return mp.train_model(X_train.iloc[:3000], y_train[:3000])[0]  # petit échantillon : quelques secondes
 
 
 def ligne(**valeurs):

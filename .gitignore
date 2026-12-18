@@ -7,3 +7,16 @@ predictions.csv
 .env
 # données brutes UCI (19 Mo) : téléchargées par le pipeline (telecharger_donnees)
 data/diabetic_data.csv
+mlflow.db
+mlruns/
+mlartifacts/
+mlflow.log
+uvicorn.log
+prefect.log
+mlflow.db
+mlruns/
+mlartifacts/
+mlflow.log
+uvicorn.log
+prefect.log
+roc_curve.png

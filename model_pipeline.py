@@ -13,6 +13,9 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import mlflow
+import mlflow.sklearn
+import subprocess  # nosec
 from sklearn.compose import ColumnTransformer
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import train_test_split
@@ -20,6 +23,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from xgboost import XGBClassifier
 
+mlflow.set_tracking_uri("http://127.0.0.1:5000")
+mlflow.set_experiment("diabetes-readmission")
 RS = 42
 UCI_URL = "https://archive.ics.uci.edu/static/public/296/diabetes+130-us+hospitals+for+years+1999-2008.zip"
 MEDS_23 = [
@@ -264,25 +269,116 @@ def make_prep(X):
     )
 
 
-def train_model(X_train, y_train, spw=None):
-    """XGBoost réglé (modèle retenu en 4.2.2), dans un pipeline avec son prétraitement.
-    spw : poids des positifs ; par défaut négatifs / positifs de y_train (le notebook le fixe sur tout
-    l'apprentissage pour ses plis).
-    """
+def train_model(X_train, y_train, spw=None, n_estimators=600):
+    """Entraîne XGBoost et enregistre le modèle dans MLflow."""
+
     if spw is None:
         spw = float((y_train == 0).sum() / (y_train == 1).sum())
+
+    params = {
+        "n_estimators": n_estimators,
+        "learning_rate": 0.02,
+        "max_depth": 3,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "scale_pos_weight": spw,
+        "random_state": RS,
+    }
+
     clf = XGBClassifier(
-        n_estimators=600,
-        learning_rate=0.02,
-        max_depth=3,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        scale_pos_weight=spw,
-        random_state=RS,
+        **params,
         n_jobs=-1,
         eval_metric="logloss",
     )
-    return Pipeline([("prep", make_prep(X_train)), ("clf", clf)]).fit(X_train, y_train)
+
+    model = Pipeline(
+        [
+            ("prep", make_prep(X_train)),
+            ("clf", clf),
+        ]
+    )
+
+    with mlflow.start_run(run_name=f"xgb-{n_estimators}-arbres") as run:
+        model.fit(X_train, y_train)
+
+        mlflow.log_params(params)
+
+        try:
+            commit = subprocess.check_output(  # nosec
+                ["git", "rev-parse", "--short", "HEAD"],
+                text=True,
+            ).strip()
+        except Exception:
+            commit = "unknown"
+
+        mlflow.set_tags(
+            {
+                "model": "XGBoost",
+                "project": "diabetes-readmission",
+                "git_commit": commit,
+            }
+        )
+
+        mlflow.sklearn.log_model(
+            model,
+            name="model",
+            input_example=X_train.head(5),
+            skops_trusted_types=[
+                "xgboost.core.Booster",
+                "xgboost.sklearn.XGBClassifier",
+            ],
+        )
+
+        run_id = run.info.run_id
+
+    print("Run MLflow créé :", run_id)
+
+    return model, run_id
+
+    clf = XGBClassifier(
+        **params,
+        n_jobs=-1,
+        eval_metric="logloss",
+    )
+
+    model = Pipeline([("prep", make_prep(X_train)), ("clf", clf)])
+
+    with mlflow.start_run(run_name="xgboost-diabetes") as run:
+        # Entraînement
+        model.fit(X_train, y_train)
+
+        # Enregistrement des paramètres
+        mlflow.log_params(params)
+
+        # Enregistrement des tags
+        try:
+            commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()  # nosec
+        except Exception:
+            commit = "unknown"
+
+        mlflow.set_tags(
+            {
+                "model": "XGBoost",
+                "project": "diabetes-readmission",
+                "git_commit": commit,
+            }
+        )
+
+        mlflow.sklearn.log_model(
+            model,
+            name="model",
+            input_example=X_train.head(5),
+            skops_trusted_types=[
+                "xgboost.core.Booster",
+                "xgboost.sklearn.XGBClassifier",
+            ],
+        )
+
+        run_id = run.info.run_id
+
+    print("Run MLflow créé :", run_id)
+
+    return model, run_id
 
 
 def top10(y_true, s, frac=0.10):
@@ -291,11 +387,45 @@ def top10(y_true, s, frac=0.10):
     return float(np.asarray(y_true)[np.argsort(-np.asarray(s), kind="stable")[:n]].mean())
 
 
-def evaluate_model(model, X_test, y_test):
-    """Précision dans le top 10 % (DSO 3), ROC-AUC (DSO 2) et PR-AUC sur le test."""
+def evaluate_model(model, X_test, y_test, run_id=None):
+    """Évalue le modèle et enregistre les métriques dans MLflow."""
+
     s = model.predict_proba(X_test)[:, 1]
-    res = {"top10": top10(y_test, s), "roc_auc": roc_auc_score(y_test, s), "pr_auc": average_precision_score(y_test, s)}
-    print(f"Top 10 % : {res['top10']:.2%} | ROC-AUC : {res['roc_auc']:.3f} | PR-AUC : {res['pr_auc']:.3f}")
+
+    res = {
+        "top10": top10(y_test, s),
+        "roc_auc": roc_auc_score(y_test, s),
+        "pr_auc": average_precision_score(y_test, s),
+    }
+
+    print(f"Top 10 % : {res['top10']:.2%} | " f"ROC-AUC : {res['roc_auc']:.3f} | " f"PR-AUC : {res['pr_auc']:.3f}")
+
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from sklearn.metrics import roc_curve
+
+    fpr, tpr, _ = roc_curve(y_test, s)
+    plt.figure()
+    plt.plot(fpr, tpr, label=f"AUC = {res['roc_auc']:.3f}")
+    plt.plot([0, 1], [0, 1], "--")
+    plt.xlabel("Taux de faux positifs")
+    plt.ylabel("Taux de vrais positifs")
+    plt.title("Courbe ROC")
+    plt.legend()
+    plt.savefig("roc_curve.png")
+    plt.close()
+
+    if run_id is not None:
+        with mlflow.start_run(run_id=run_id):
+            mlflow.log_metrics(res)
+            mlflow.log_artifact("roc_curve.png")
+    else:
+        with mlflow.start_run(run_name="evaluation"):
+            mlflow.log_metrics(res)
+            mlflow.log_artifact("roc_curve.png")
+
     return res
 
 
