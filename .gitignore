@@ -20,3 +20,4 @@ mlflow.log
 uvicorn.log
 prefect.log
 roc_curve.png
+*.bak*

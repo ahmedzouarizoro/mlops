@@ -223,7 +223,60 @@ def flow_api():
     demarrer_api()
 
 
+@task
+def demarrer_mlflow(port=5000):
+    """Démarre le serveur MLflow s'il ne répond pas déjà."""
+    import subprocess  # nosec
+    import sys
+    import time
+    import urllib.request
+
+    url = f"http://127.0.0.1:{port}/health"
+
+    def repond():
+        try:
+            return urllib.request.urlopen(url, timeout=2).status == 200  # nosec
+        except Exception:
+            return False
+
+    if repond():
+        print("MLflow tourne déjà.")
+        return url
+
+    with open("mlflow.log", "ab") as log:
+        subprocess.Popen(  # nosec
+            [
+                sys.executable,
+                "-m",
+                "mlflow",
+                "server",
+                "--backend-store-uri",
+                "sqlite:///mlflow.db",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                str(port),
+            ],
+            stdout=log,
+            stderr=log,
+            start_new_session=True,
+        )
+
+    for _ in range(60):
+        if repond():
+            print("MLflow démarré :", url)
+            return url
+        time.sleep(1)
+    raise RuntimeError("MLflow n'a pas démarré, voir mlflow.log")
+
+
+@flow(name="mlflow", log_prints=True)
+def flow_mlflow():
+    demarrer_mlflow()
+
+
 FLOWS = {
+    "mlflow": flow_mlflow,
     "all": flow_all,
     "train": flow_train,
     "entrainement": flow_train,

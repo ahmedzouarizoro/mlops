@@ -23,8 +23,18 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from xgboost import XGBClassifier
 
-mlflow.set_tracking_uri("http://127.0.0.1:5000")
-mlflow.set_experiment("diabetes-readmission")
+
+def init_mlflow():
+    """Configure MLflow au moment de l'utiliser (pas à l'import)."""
+    mlflow.set_tracking_uri("http://127.0.0.1:5000")
+    mlflow.set_experiment("diabetes-readmission")
+
+
+def start_run(**kwargs):
+    init_mlflow()
+    return mlflow.start_run(**kwargs)
+
+
 RS = 42
 UCI_URL = "https://archive.ics.uci.edu/static/public/296/diabetes+130-us+hospitals+for+years+1999-2008.zip"
 MEDS_23 = [
@@ -298,7 +308,7 @@ def train_model(X_train, y_train, spw=None, n_estimators=600):
         ]
     )
 
-    with mlflow.start_run(run_name=f"xgb-{n_estimators}-arbres") as run:
+    with start_run(run_name=f"xgb-{n_estimators}-arbres") as run:
         model.fit(X_train, y_train)
 
         mlflow.log_params(params)
@@ -343,7 +353,7 @@ def train_model(X_train, y_train, spw=None, n_estimators=600):
 
     model = Pipeline([("prep", make_prep(X_train)), ("clf", clf)])
 
-    with mlflow.start_run(run_name="xgboost-diabetes") as run:
+    with start_run(run_name="xgboost-diabetes") as run:
         # Entraînement
         model.fit(X_train, y_train)
 
@@ -418,11 +428,11 @@ def evaluate_model(model, X_test, y_test, run_id=None):
     plt.close()
 
     if run_id is not None:
-        with mlflow.start_run(run_id=run_id):
+        with start_run(run_id=run_id):
             mlflow.log_metrics(res)
             mlflow.log_artifact("roc_curve.png")
     else:
-        with mlflow.start_run(run_name="evaluation"):
+        with start_run(run_name="evaluation"):
             mlflow.log_metrics(res)
             mlflow.log_artifact("roc_curve.png")
 

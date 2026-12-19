@@ -9,7 +9,16 @@ Chaque planification précise le fuseau Africa/Tunis : sans lui, Prefect compte 
 from prefect import serve
 from prefect.schedules import Cron
 
-from pipeline_prefect import flow_all, flow_clean, flow_code, flow_evaluate, flow_install, flow_predict, flow_train
+from pipeline_prefect import (
+    flow_all,
+    flow_clean,
+    flow_code,
+    flow_evaluate,
+    flow_install,
+    flow_mlflow,
+    flow_predict,
+    flow_train,
+)
 
 TUNIS = "Africa/Tunis"
 
@@ -32,5 +41,7 @@ if __name__ == "__main__":
         flow_evaluate.to_deployment("ml-pipeline-evaluate", tags=["mlops", "evaluation"]),
         flow_install.to_deployment("ml-pipeline-install", tags=["mlops", "setup"]),
         flow_clean.to_deployment("ml-pipeline-clean", tags=["mlops", "maintenance"]),
+        # sans planification : démarre le serveur MLflow (lancé à la main)
+        flow_mlflow.to_deployment("ml-pipeline-mlflow", tags=["mlops", "mlflow"]),
         limit=1,  # un run à la fois : predict ne lit jamais model.joblib pendant que all ou train l'écrit
     )
