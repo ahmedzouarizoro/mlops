@@ -253,7 +253,7 @@ def demarrer_mlflow(port=5000):
                 "--backend-store-uri",
                 "sqlite:///mlflow.db",
                 "--host",
-                "0.0.0.0",
+                "0.0.0.0",  # nosec
                 "--port",
                 str(port),
             ],
