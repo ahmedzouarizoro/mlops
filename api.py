@@ -1,4 +1,3 @@
-
 from fastapi import FastAPI
 from pydantic import BaseModel
 import pandas as pd
@@ -25,7 +24,4 @@ def predict(patient: Patient):
     prediction = int(model.predict(df)[0])
     probabilities = model.predict_proba(df)[0].tolist()
 
-    return {
-        "prediction": prediction,
-        "probabilities": probabilities
-    }
+    return {"prediction": prediction, "probabilities": probabilities}
